@@ -8,7 +8,7 @@ import { createHash } from '../src/lib/hash';
 import { clearSession, loadSession, saveSession, type SessionStore } from '../src/lib/localSession';
 import recordedFixtureRaw from '../src/lib/recorded-jev.json';
 import { recordedJevSchema } from '../src/lib/recordedJev';
-import { runDetection } from '../src/lib/supabaseClient';
+import { draftCancellation, runDetection } from '../src/lib/supabaseClient';
 
 const samplePath = join(import.meta.dirname, '..', 'public', 'sample', 'transactions-sample.csv');
 
@@ -52,8 +52,22 @@ describe('sample statement journey', () => {
     candidates.forEach((candidate, index) => idMap.set(questionId(index), candidate.key));
     const analyzed = analyzeMerchants(groups, outcome.result?.answers_by_merchant ?? {}, idMap, 'replay');
     const totals = computeTotals(analyzed);
-    expect(analyzed.some((row) => row.status === 'subscription' && row.monthlyCents !== null)).toBe(true);
+    const subscription = analyzed.find((row) => row.status === 'subscription' && row.monthlyCents !== null);
+    expect(subscription).toBeDefined();
     expect(totals.subscriptionCount).toBeGreaterThan(0);
+    expect(totals.monthlyTotalCents).toBeGreaterThan(0);
+    expect(totals.annualTotalCents).toBe(totals.monthlyTotalCents * 12);
+
+    const draft = await draftCancellation({
+      merchant: subscription!.group.displayName,
+      priceCents: subscription!.monthlyCents!,
+      cadence: subscription!.stats.cadence,
+      lastChargeDate: parsed.dateTo ?? subscription!.group.displayName,
+      tone: 'polite',
+    });
+    expect(draft.mode).toBe('mock');
+    expect(draft.subject).toContain(subscription!.group.displayName);
+    expect(draft.body.length).toBeGreaterThan(0);
 
     const dir = mkdtempSync(join(tmpdir(), 'sd-session-'));
     const file = join(dir, 'session-store.json');
@@ -76,7 +90,9 @@ describe('sample statement journey', () => {
       analyzed.map((row) => [row.group.displayName, row.status, row.monthlyCents]),
     );
     expect(restored?.rowCount).toBe(parsed.rowCount);
-    expect(computeTotals(restored?.results ?? []).monthlyTotalCents).toBe(totals.monthlyTotalCents);
+    const restoredTotals = computeTotals(restored?.results ?? []);
+    expect(restoredTotals.monthlyTotalCents).toBe(totals.monthlyTotalCents);
+    expect(restoredTotals.annualTotalCents).toBe(totals.annualTotalCents);
 
     clearSession(fileStore(file));
     expect(loadSession(fileStore(file))).toBeNull();

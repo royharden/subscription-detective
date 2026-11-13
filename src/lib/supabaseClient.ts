@@ -5,6 +5,7 @@ import { CandidateSummary } from './csv';
 import { RecordedJevFixture } from './recordedJev';
 import { templateDraft } from './draftTemplates';
 import { clipText } from './text';
+import { clearSession } from './localSession';
 import { detectPriceHikes, detectTrialConversion, cadenceStats, monthlyEquivalentCents } from './detection';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -285,8 +286,7 @@ export async function saveAnalysis(payload: {
 // Clears browser state only. Anon DELETE on the saved-analysis tables is revoked on purpose,
 // so there is no server-side delete from the browser.
 export function clearLocalData(): void {
-  localStorage.removeItem('sd_results');
-  localStorage.removeItem('sd_drafts');
+  clearSession(localStorage);
 }
 
 export async function listSavedAnalyses(): Promise<SavedAnalysis[]> {

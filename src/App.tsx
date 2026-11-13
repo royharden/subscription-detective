@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Moon, Sun, AlertTriangle, Info } from 'lucide-react';
 import { HeroBody } from '@/components/HeroBody';
@@ -18,23 +18,54 @@ import { formatCents } from '@/lib/detection';
 import { sampleCsvText } from '@/lib/sampleData';
 import recordedFixtureRaw from '@/lib/recorded-jev.json';
 import { recordedJevSchema, RecordedJevFixture } from '@/lib/recordedJev';
+import { loadSession, saveSession, StoredSession } from '@/lib/localSession';
 
 const recordedFixture = recordedJevSchema.parse(recordedFixtureRaw) as RecordedJevFixture;
 
 type Phase = 'import' | 'analyzing' | 'results';
 
+function startupSession(): StoredSession | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return loadSession(localStorage);
+  } catch {
+    return null;
+  }
+}
+
+function restoredImport(session: StoredSession): ImportResult {
+  return {
+    text: '',
+    fileName: session.fileName,
+    parse: {
+      rows: [],
+      headers: [],
+      mapping: { date: 'Date', description: 'Description', amount: 'Amount', debit: null, credit: null },
+      skipped: 0,
+      dateOrder: 'mdy',
+      signConvention: 'negative-is-debit',
+      rowCount: session.rowCount,
+      dateFrom: session.dateFrom,
+      dateTo: session.dateTo,
+    },
+  };
+}
+
 export default function App() {
-  const [phase, setPhase] = useState<Phase>('import');
+  const [boot] = useState(startupSession);
+  const [phase, setPhase] = useState<Phase>(boot ? 'results' : 'import');
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const [parseInfo, setParseInfo] = useState<ImportResult | null>(null);
-  const [results, setResults] = useState<MerchantResult[]>([]);
+  const [parseInfo, setParseInfo] = useState<ImportResult | null>(boot ? restoredImport(boot) : null);
+  const [results, setResults] = useState<MerchantResult[]>(boot?.results ?? []);
   const [requests, setRequests] = useState<JevRequestLog[]>([]);
-  const [jevMode, setJevMode] = useState<'live' | 'replay' | 'heuristic'>('live');
+  const [jevMode, setJevMode] = useState<'live' | 'replay' | 'heuristic'>(boot?.jevMode ?? 'live');
   const [llmMode, setLlmMode] = useState<'live' | 'mock' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    boot ? `Restored the last local analysis (${boot.fileName}). Cloud save is separate.` : null,
+  );
   const [openMerchant, setOpenMerchant] = useState<MerchantResult | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [isSample, setIsSample] = useState(false);
+  const [isSample, setIsSample] = useState(boot?.isSample ?? false);
 
   const applyTheme = useCallback((d: boolean) => {
     setDark(d);
@@ -98,6 +129,21 @@ export default function App() {
     });
     void parse;
   }, [runAnalysis]);
+
+  useEffect(() => {
+    if (phase !== 'results' || results.length === 0 || !parseInfo) return;
+    saveSession(localStorage, {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      fileName: parseInfo.fileName,
+      isSample,
+      jevMode,
+      rowCount: parseInfo.parse.rowCount,
+      dateFrom: parseInfo.parse.dateFrom,
+      dateTo: parseInfo.parse.dateTo,
+      results,
+    });
+  }, [phase, results, parseInfo, isSample, jevMode]);
 
   const totals = useMemo(() => computeTotals(results), [results]);
 

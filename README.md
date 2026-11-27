@@ -4,6 +4,10 @@ Import a bank or card statement CSV and find every recurring subscription hiding
 
 **All sample data is fictional.** Every merchant, amount, and account in the bundled sample CSV is invented.
 
+For example, load the bundled fictional statement to review recurring merchants and their monthly and annual costs, then copy a cancellation draft for a subscription you want to investigate. The sample uses recorded detection answers and a template draft when live services are unavailable. The last analysis is saved in this browser's local storage.
+
+The local sample journey and its calculations have automated checks. Live Jev classification, live LLM drafts, hosted Supabase save, and a browser-driven reload have not been verified in this checkout; they require their respective services and configuration. Drafts are never sent by the app.
+
 ## Overview
 
 - CSV is parsed entirely in your browser (Papa Parse). The raw file never leaves your machine.
